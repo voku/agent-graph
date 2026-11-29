@@ -10,7 +10,9 @@
   },
   "keywords": [
     "agent",
+    "agent-loop",
     "coding-agent",
+    "deterministic",
     "graph",
     "sqlite",
     "sqlite-vec"
