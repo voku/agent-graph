@@ -29,7 +29,7 @@ Part of the [Agent Loop](https://github.com/voku/agent-loop) toolchain: owns dom
 composer require voku/agent-graph
 ```
 
-Requires PHP 8.2 or newer (`composer.json`: `php >=8.2`) and the `pdo_sqlite` extension (the store opens SQLite through PDO; `composer.json` does not declare it).
+Requires PHP 8.2 or newer (`composer.json`: `php >=8.2`) and the `pdo` and `pdo_sqlite` extensions, which `composer.json` declares because the store opens SQLite through PDO.
 
 ## Quickstart
 

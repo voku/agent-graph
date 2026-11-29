@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `composer.json` now requires `ext-pdo` and `ext-pdo_sqlite`. `SqliteRelationStore` opens every graph through `new PDO('sqlite:…')`, so an install without the SQLite PDO driver used to succeed and then fail on the first open; Composer now reports the missing extension at install time.
+
 ## 0.3.3
 
 - Fix PHP 8.5 deprecations when opening a graph read-only: use `Pdo\Sqlite::ATTR_OPEN_FLAGS` / `Pdo\Sqlite::OPEN_READONLY` where the driver subclass exists (PHP 8.4+) instead of the deprecated `PDO::SQLITE_ATTR_OPEN_FLAGS` / `PDO::SQLITE_OPEN_READONLY`; PHP 8.2/8.3 keep the PDO constants. The test suite now fails on deprecations so a regression is visible in CI.
