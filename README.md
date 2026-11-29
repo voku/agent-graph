@@ -5,8 +5,8 @@
 You get:
 
 - **Same input, same answers.** Relation and target order are preserved; neighbours and bounded, cycle-safe traversal are deterministic, and `scripts/compare-benchmark.sh` fails when a change alters any query-result checksum.
-- **Fail-closed reads.** `GraphStore::openReadOnly()` rejects a missing database, an invalid schema or an old schema version and never modifies the file; every graph records the owner's source revision and fingerprint so a stale graph can be detected.
-- **Verified vector runtime.** A pinned `sqlite-vec` v0.1.9 loadable extension for Linux x86_64 and arm64, resolved only after its SHA-256 matches the bundled manifest (`null` on other platforms).
+- **Fail-closed reads.** `GraphStore::openReadOnly()` rejects a missing database, missing graph tables or a schema version other than the current one, and never modifies the file; every graph records the owner's source revision and fingerprint so a stale graph can be detected.
+- **Verified vector runtime.** A pinned `sqlite-vec` v0.1.9 loadable extension for Linux x86_64 and arm64, resolved only after its SHA-256 matches the bundled manifest (`null` on other platforms). An explicit `AGENT_GRAPH_SQLITE_VEC` override path is used as given, without those checks.
 
 > Part of [Agent Loop](https://github.com/voku/agent-loop) — a deterministic, local-first workflow for coding agents: approved Contracts, explicit next actions, evidence before "done". This package owns domain-neutral graph storage/query mechanics and the shared SQLite runtime assets used by `agent-map` (code relations) and `agent-learning` (learning lineage).
 
@@ -19,6 +19,10 @@ composer require voku/agent-graph
 Requires PHP 8.2 or newer (`composer.json`: `php >=8.2`) and the `pdo` and `pdo_sqlite` extensions, which `composer.json` declares because the store opens SQLite through PDO.
 
 ```php
+<?php
+
+require __DIR__ . '/vendor/autoload.php';
+
 use voku\AgentGraph\Graph\GraphRelation;
 use voku\AgentGraph\Graph\TraversalDirection;
 use voku\AgentGraph\Sqlite\GraphStore;
