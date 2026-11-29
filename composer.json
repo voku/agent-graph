@@ -10,7 +10,9 @@
   },
   "keywords": [
     "agent",
+    "agent-loop",
     "coding-agent",
+    "deterministic",
     "graph",
     "sqlite",
     "sqlite-vec"
@@ -22,7 +24,9 @@
     }
   ],
   "require": {
-    "php": ">=8.2"
+    "php": ">=8.2",
+    "ext-pdo": "*",
+    "ext-pdo_sqlite": "*"
   },
   "require-dev": {
     "phpstan/phpstan": "^2.2",
