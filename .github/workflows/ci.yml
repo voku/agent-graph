@@ -30,3 +30,17 @@ jobs:
           set -euo pipefail
           git fetch --depth=1 origin refs/tags/0.2.3:refs/tags/0.2.3
           ./scripts/compare-benchmark.sh 0.2.3 -- --relations=500 --nodes=100 --runs=3
+
+  boundary:
+    name: Stable dependency boundary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: No dev-only or path dependencies in require
+        run: |
+          bad=$(jq -r '[(.require // {}) | to_entries[] | select(.value | test("dev-|@dev")) | "\(.key): \(.value)"] + [(.repositories // []) | (if type == "object" then [.[]] else . end)[] | select(.type == "path") | "path repository: \(.url)"] | .[]' composer.json)
+          if [ -n "$bad" ]; then
+            echo "::error::main must depend on released owner versions, not dev-only or path dependencies:"
+            echo "$bad"
+            exit 1
+          fi
