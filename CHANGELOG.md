@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.4
 
 - The Composer dist archive no longer ships development files: `.gitattributes` marks `.claude/`, `.github/`, `.release/`, `docs/`, `phpstan-stubs/`, `scripts/`, `tests/`, `phpstan.neon.dist`, `phpunit.xml.dist`, `renovate.json`, `.gitignore` and `.gitattributes` as `export-ignore`. The package keeps `src/`, `resources/` (the bundled sqlite-vec binaries that `SqliteVecBinary` resolves), `composer.json`, `README.md`, `CHANGELOG.md` and `LICENSE`.
 - `composer.json` now requires `ext-pdo` and `ext-pdo_sqlite`. `SqliteRelationStore` opens every graph through `new PDO('sqlite:…')`, so an install without the SQLite PDO driver used to succeed and then fail on the first open; Composer now reports the missing extension at install time.
