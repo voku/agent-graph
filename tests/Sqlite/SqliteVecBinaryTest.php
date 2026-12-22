@@ -16,16 +16,7 @@ final class SqliteVecBinaryTest extends TestCase
 
     public function testManifestVersionIsExposed(): void
     {
-        $manifestFile = dirname(__DIR__, 2) . '/resources/sqlite-vec/manifest.json';
-        $contents = file_get_contents($manifestFile);
-        if (!is_string($contents)) {
-            self::fail('Unable to read sqlite-vec manifest.');
-        }
-
-        $manifest = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
-        if (!is_array($manifest)) {
-            self::fail('sqlite-vec manifest must decode to an object.');
-        }
+        $manifest = self::manifest();
 
         $version = $manifest['version'] ?? null;
         if (!is_string($version)) {
@@ -34,6 +25,31 @@ final class SqliteVecBinaryTest extends TestCase
 
         self::assertMatchesRegularExpression('/^v\d+\.\d+\.\d+(?:[.-][0-9A-Za-z.-]+)?$/', $version);
         self::assertSame($version, SqliteVecBinary::version());
+    }
+
+    /** A version-only bump (for example by Renovate) must not relabel the previously vendored binaries. */
+    public function testManifestVersionMatchesVendoredAssets(): void
+    {
+        $manifest = self::manifest();
+
+        $version = $manifest['version'] ?? null;
+        self::assertIsString($version);
+
+        $binaries = $manifest['binaries'] ?? null;
+        self::assertIsArray($binaries);
+        self::assertNotEmpty($binaries);
+
+        $expectedPrefix = 'sqlite-vec-' . substr($version, 1) . '-loadable-';
+        foreach ($binaries as $platform => $binary) {
+            self::assertIsArray($binary);
+            $asset = $binary['asset'] ?? null;
+            self::assertIsString($asset);
+            self::assertStringStartsWith(
+                $expectedPrefix,
+                $asset,
+                sprintf('Manifest version %s does not match the vendored %s asset; run scripts/update-sqlite-vec.sh.', $version, $platform),
+            );
+        }
     }
 
     public function testBundledBinaryResolvesOnSupportedPlatform(): void
@@ -66,5 +82,22 @@ final class SqliteVecBinaryTest extends TestCase
                 unlink($temporaryFile);
             }
         }
+    }
+
+    /** @return array<array-key, mixed> */
+    private static function manifest(): array
+    {
+        $manifestFile = dirname(__DIR__, 2) . '/resources/sqlite-vec/manifest.json';
+        $contents = file_get_contents($manifestFile);
+        if (!is_string($contents)) {
+            self::fail('Unable to read sqlite-vec manifest.');
+        }
+
+        $manifest = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($manifest)) {
+            self::fail('sqlite-vec manifest must decode to an object.');
+        }
+
+        return $manifest;
     }
 }
