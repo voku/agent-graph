@@ -3,6 +3,20 @@
   "extends": [
     "config:recommended"
   ],
+  "customManagers": [
+    {
+      "description": "Track the vendored sqlite-vec release recorded in the runtime manifest.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^resources/sqlite-vec/manifest\\.json$/"
+      ],
+      "matchStrings": [
+        "\"version\":\\s*\"(?<currentValue>v[^\"]+)\""
+      ],
+      "depNameTemplate": "asg017/sqlite-vec",
+      "datasourceTemplate": "github-releases"
+    }
+  ],
   "packageRules": [
     {
       "description": "PHPUnit 12 requires PHP >=8.3 and PHPUnit 13 requires PHP >=8.4.1; keep PHPUnit on 11 while the declared minimum (and CI) is PHP 8.2.",
@@ -10,6 +24,16 @@
         "phpunit/phpunit"
       ],
       "allowedVersions": "<12"
+    },
+    {
+      "description": "Renovate can only change the version string, not the vendored vec0.so binaries and checksums. Report new releases on the Dependency Dashboard and vendor them with the update workflow instead.",
+      "matchPackageNames": [
+        "asg017/sqlite-vec"
+      ],
+      "dependencyDashboardApproval": true,
+      "prBodyNotes": [
+        "**Do not merge this PR.** It changes only the version string; the vendored `vec0.so` binaries and checksums are still the old release. Run the **Update sqlite-vec runtime** workflow (or `scripts/update-sqlite-vec.sh`) instead."
+      ]
     }
   ]
 }
