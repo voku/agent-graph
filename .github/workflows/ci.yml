@@ -20,6 +20,17 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           coverage: none
+      # The repository has no composer.lock. Resolving first gives an exact cache key, and cached
+      # archives keep a GitHub download limit (HTTP 429) from failing the job.
+      - id: composer
+        run: |
+          composer update --no-install --no-interaction
+          echo "cache-dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.composer.outputs.cache-dir }}
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
       - run: composer install --no-interaction --prefer-dist
       - run: composer ci
       - run: bash -n scripts/compare-benchmark.sh scripts/update-sqlite-vec.sh
