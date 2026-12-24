@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.5
 
 - Overwriting an existing graph is about 25% faster on real `agent-map` graphs (37,661 relations: 392 → 294 ms) and about 30% faster on a synthetic 200k-relation graph. `replace()` now suspends foreign-key enforcement for the duration of the rewrite, because SQLite otherwise deletes the previous rows one by one instead of truncating the tables. Enforcement is restored afterwards, also when the replacement fails; stored content, file format and the public API are unchanged.
 
