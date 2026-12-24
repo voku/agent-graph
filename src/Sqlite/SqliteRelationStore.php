@@ -135,8 +135,12 @@ final class SqliteRelationStore
         // and has no effect inside a transaction, hence it brackets the transaction.
         $this->pdo->exec('PRAGMA foreign_keys = OFF');
 
+        // Stays false when a replacement is already running on this connection (for example started
+        // from its relation generator), so a rejected nested call never rolls the running one back.
+        $ownsTransaction = false;
+
         try {
-            $this->pdo->beginTransaction();
+            $ownsTransaction = $this->pdo->beginTransaction();
 
             // Maintaining the secondary indexes per insert roughly doubles rebuild time; DDL is
             // transactional in SQLite, so a failed replacement rolls the indexes back with the data.
@@ -202,7 +206,7 @@ final class SqliteRelationStore
             }
             $this->pdo->commit();
         } catch (Throwable $exception) {
-            if ($this->pdo->inTransaction()) {
+            if ($ownsTransaction && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
 

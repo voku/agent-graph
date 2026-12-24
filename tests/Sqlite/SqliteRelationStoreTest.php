@@ -170,6 +170,36 @@ final class SqliteRelationStoreTest extends TestCase
         self::assertSame([], $store->integrityFailures());
     }
 
+    public function testRejectedNestedReplacementLeavesTheRunningOneIntact(): void
+    {
+        $store = new SqliteRelationStore($this->databaseFile);
+        $store->replace(new GraphProjection([
+            new GraphRelation('old-1', 'source', 'calls', ['old']),
+            new GraphRelation('old-2', 'source', 'calls', ['old']),
+            new GraphRelation('old-3', 'source', 'calls', ['old']),
+        ]));
+
+        $nestedFailure = null;
+        $relations = static function () use ($store, &$nestedFailure): iterable {
+            yield new GraphRelation('new-1', 'source', 'calls', ['new']);
+
+            try {
+                $store->replaceRelations([new GraphRelation('nested', 'source', 'calls', ['nested'])]);
+            } catch (\PDOException $exception) {
+                $nestedFailure = $exception;
+            }
+
+            yield new GraphRelation('new-2', 'source', 'calls', ['new']);
+        };
+        $store->replaceRelations($relations());
+
+        self::assertInstanceOf(\PDOException::class, $nestedFailure);
+        self::assertSame(['new-1', 'new-2'], $this->ids($store->outgoing('source')));
+        self::assertSame([], $store->incoming('old'));
+        self::assertSame(1, $this->foreignKeyEnforcement($store));
+        self::assertSame([], $store->integrityFailures());
+    }
+
     public function testWritableOpenUpgradesVersionOneSchemaInPlace(): void
     {
         $this->createVersionOneDatabase();
