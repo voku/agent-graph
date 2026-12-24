@@ -127,6 +127,79 @@ final class SqliteRelationStoreTest extends TestCase
         self::assertSame(['old'], $this->ids($store->incoming('target')));
     }
 
+    public function testReplacementRestoresForeignKeyEnforcement(): void
+    {
+        $store = new SqliteRelationStore($this->databaseFile);
+        self::assertSame(1, $this->foreignKeyEnforcement($store));
+
+        $store->replace(new GraphProjection([
+            new GraphRelation('r1', 'source', 'calls', ['target-a', 'target-b']),
+            new GraphRelation('r2', 'other', 'calls', ['target-a']),
+        ]));
+        self::assertSame(1, $this->foreignKeyEnforcement($store));
+
+        // A smaller graph must not leave targets of the previous one behind.
+        $store->replace(new GraphProjection([
+            new GraphRelation('r3', 'source', 'calls', ['target-c']),
+        ]));
+        self::assertSame(1, $this->foreignKeyEnforcement($store));
+        self::assertSame([], $store->incoming('target-a'));
+        self::assertSame(['r3'], $this->ids($store->incoming('target-c')));
+        self::assertSame([], $store->integrityFailures());
+    }
+
+    public function testFailedReplacementRestoresForeignKeyEnforcement(): void
+    {
+        $store = new SqliteRelationStore($this->databaseFile);
+        $store->replace(new GraphProjection([
+            new GraphRelation('valid', 'source', 'calls', ['target']),
+        ]));
+
+        // Fails inside the transaction, after the previous rows have been deleted.
+        try {
+            $store->replaceRelations([
+                new GraphRelation('duplicate', 'source', 'calls', ['a']),
+                new GraphRelation('duplicate', 'source', 'calls', ['b']),
+            ]);
+            self::fail('Expected duplicate relation id to fail.');
+        } catch (\PDOException) {
+        }
+
+        self::assertSame(1, $this->foreignKeyEnforcement($store));
+        self::assertSame(['valid'], $this->ids($store->outgoing('source')));
+        self::assertSame([], $store->integrityFailures());
+    }
+
+    public function testRejectedNestedReplacementLeavesTheRunningOneIntact(): void
+    {
+        $store = new SqliteRelationStore($this->databaseFile);
+        $store->replace(new GraphProjection([
+            new GraphRelation('old-1', 'source', 'calls', ['old']),
+            new GraphRelation('old-2', 'source', 'calls', ['old']),
+            new GraphRelation('old-3', 'source', 'calls', ['old']),
+        ]));
+
+        $nestedFailure = null;
+        $relations = static function () use ($store, &$nestedFailure): iterable {
+            yield new GraphRelation('new-1', 'source', 'calls', ['new']);
+
+            try {
+                $store->replaceRelations([new GraphRelation('nested', 'source', 'calls', ['nested'])]);
+            } catch (\PDOException $exception) {
+                $nestedFailure = $exception;
+            }
+
+            yield new GraphRelation('new-2', 'source', 'calls', ['new']);
+        };
+        $store->replaceRelations($relations());
+
+        self::assertInstanceOf(\PDOException::class, $nestedFailure);
+        self::assertSame(['new-1', 'new-2'], $this->ids($store->outgoing('source')));
+        self::assertSame([], $store->incoming('old'));
+        self::assertSame(1, $this->foreignKeyEnforcement($store));
+        self::assertSame([], $store->integrityFailures());
+    }
+
     public function testWritableOpenUpgradesVersionOneSchemaInPlace(): void
     {
         $this->createVersionOneDatabase();
@@ -189,6 +262,20 @@ final class SqliteRelationStoreTest extends TestCase
         $upgraded = new SqliteRelationStore($this->databaseFile);
 
         self::assertNotNull($upgraded->sourceRevision());
+    }
+
+    /** The setting belongs to the connection, so it is only visible through the store's own PDO. */
+    private function foreignKeyEnforcement(SqliteRelationStore $store): int
+    {
+        $pdo = (new \ReflectionProperty(SqliteRelationStore::class, 'pdo'))->getValue($store);
+        self::assertInstanceOf(\PDO::class, $pdo);
+
+        $statement = $pdo->query('PRAGMA foreign_keys');
+        self::assertNotFalse($statement);
+        $value = $statement->fetchColumn();
+        self::assertIsNumeric($value);
+
+        return (int) $value;
     }
 
     private function createVersionOneDatabase(): void

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Overwriting an existing graph is about 25% faster on real `agent-map` graphs (37,661 relations: 392 → 294 ms) and about 30% faster on a synthetic 200k-relation graph. `replace()` now suspends foreign-key enforcement for the duration of the rewrite, because SQLite otherwise deletes the previous rows one by one instead of truncating the tables. Enforcement is restored afterwards, also when the replacement fails; stored content, file format and the public API are unchanged.
+
 ## 0.3.4
 
 - The Composer dist archive no longer ships development files: `.gitattributes` marks `.claude/`, `.github/`, `.release/`, `docs/`, `phpstan-stubs/`, `scripts/`, `tests/`, `phpstan.neon.dist`, `phpunit.xml.dist`, `renovate.json`, `.gitignore` and `.gitattributes` as `export-ignore`. The package keeps `src/`, `resources/` (the bundled sqlite-vec binaries that `SqliteVecBinary` resolves), `composer.json`, `README.md`, `CHANGELOG.md` and `LICENSE`.
