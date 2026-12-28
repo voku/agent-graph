@@ -167,6 +167,18 @@ final class ReleaseTagWorkflowTest extends TestCase
         self::assertSame('', $this->git($this->root . '/origin.git', 'tag', '--list', '1.2.3'));
     }
 
+    public function testRefusesANonMainGitHubRef(): void
+    {
+        $changelog = "# Changelog\n\n## 1.2.3\n\n- Release entry.\n";
+        $this->commitRelease('1.2.3', $changelog);
+
+        $result = $this->runReleaseScript('refs/heads/feature');
+
+        self::assertNotSame(0, $result['exit'], $result['output']);
+        self::assertStringContainsString('Release tagging only runs from main', $result['output']);
+        self::assertSame('', $this->git($this->root . '/origin.git', 'tag', '--list', '1.2.3'));
+    }
+
     /**
      * Commit the release target, then a later commit carrying the marker, like the
      * repository's two-step release flow. Returns the target SHA.
@@ -194,7 +206,7 @@ final class ReleaseTagWorkflowTest extends TestCase
     }
 
     /** @return array{exit: int, output: string} */
-    private function runReleaseScript(): array
+    private function runReleaseScript(?string $githubRef = null): array
     {
         $workflow = file_get_contents(__DIR__ . '/../.github/workflows/release-tag.yml');
         self::assertIsString($workflow);
@@ -206,9 +218,20 @@ final class ReleaseTagWorkflowTest extends TestCase
         self::assertIsString($script);
         file_put_contents($this->root . '/release-tag.sh', $script);
 
+        // CI sets GITHUB_REF to the pull-request branch. The extracted script must not
+        // inherit that, or every case fails the main-only guard before the release checks.
+        $environment = 'env -u GITHUB_REF';
+        if ($githubRef !== null) {
+            $environment .= ' GITHUB_REF=' . escapeshellarg($githubRef);
+        }
+
         $output = [];
         $exit = 0;
-        exec('cd ' . escapeshellarg($this->root . '/work') . ' && bash ' . escapeshellarg($this->root . '/release-tag.sh') . ' 2>&1', $output, $exit);
+        exec(
+            'cd ' . escapeshellarg($this->root . '/work') . ' && ' . $environment . ' bash ' . escapeshellarg($this->root . '/release-tag.sh') . ' 2>&1',
+            $output,
+            $exit,
+        );
 
         return ['exit' => $exit, 'output' => implode("\n", $output)];
     }
