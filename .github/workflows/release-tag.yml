@@ -1,0 +1,110 @@
+name: Tag release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.release/*.json'
+      - '.github/workflows/release-tag.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Create requested release tags
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          markers=(.release/*.json)
+          if [ "${#markers[@]}" -eq 0 ]; then
+            echo 'No release markers found.' >&2
+            exit 1
+          fi
+
+          git fetch origin main:refs/remotes/origin/main --no-tags
+          git fetch origin --tags --force
+          frozen_main="$(git rev-parse refs/remotes/origin/main)"
+          if [[ "$(git rev-parse HEAD)" != "$frozen_main" ]]; then
+            echo "Checkout HEAD is not origin/main; refusing to tag." >&2
+            exit 1
+          fi
+
+          for marker in "${markers[@]}"; do
+            version="$(jq -er '.version' "$marker")"
+            target="$(jq -er '.target_sha' "$marker")"
+            if [[ "$version" != "$(basename "$marker" .json)" ]]; then
+              echo "Marker filename/version mismatch: $marker -> $version" >&2
+              exit 1
+            fi
+            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "Invalid release version: $version" >&2
+              exit 1
+            fi
+            if [[ ! "$target" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+              echo "Invalid release target SHA: $target" >&2
+              exit 1
+            fi
+            git cat-file -e "${target}^{commit}"
+            if ! git merge-base --is-ancestor "$target" refs/remotes/origin/main; then
+              echo "Release target $target is not an ancestor of origin/main; refusing to tag." >&2
+              exit 1
+            fi
+
+            if git ls-remote --exit-code --tags origin "refs/tags/$version" >/dev/null 2>&1; then
+              git fetch origin "refs/tags/$version:refs/tags/$version" --force
+              existing_type="$(git cat-file -t "refs/tags/$version")"
+              if [[ "$existing_type" != 'tag' ]]; then
+                echo "Immutable tag $version exists as $existing_type, not an annotated tag; refusing to accept it." >&2
+                exit 1
+              fi
+              existing_target="$(git rev-list -n 1 "$version")"
+              if [[ "$existing_target" != "$target" ]]; then
+                echo "Immutable tag $version already exists at $existing_target; refusing to move or recreate it." >&2
+                exit 1
+              fi
+              echo "Immutable annotated tag $version already exists at the expected target."
+              continue
+            fi
+
+            # The tag is created at the marker's target, so the target must be the release snapshot: it may differ
+            # from origin/main only in release markers. Otherwise commits that landed on main after the target
+            # (between preparing the release and merging the marker) would be silently missing from the tag.
+            outside_markers="$(git diff --name-only "$target" "$frozen_main" -- . ':(exclude).release/*.json')"
+            if [[ -n "$outside_markers" ]]; then
+              echo "Release target $target differs from origin/main $frozen_main outside .release/*.json:" >&2
+              echo "$outside_markers" >&2
+              echo "Point .release/$version.json at the current main commit that contains the $version changelog section." >&2
+              exit 1
+            fi
+
+            if ! grep -qx "## $version" CHANGELOG.md; then
+              echo "CHANGELOG.md has no '## $version' section; refusing to tag." >&2
+              exit 1
+            fi
+            # Capture once and match in-shell: under pipefail, `git show | grep -q` can fail with SIGPIPE (141)
+            # when grep exits early on a CHANGELOG larger than the pipe buffer (voku/agent-loop finding.2026-09-19.95209d).
+            target_changelog="$(git show "${target}:CHANGELOG.md")"
+            if ! grep -qx "## $version" <<< "$target_changelog"; then
+              echo "CHANGELOG.md at $target has no '## $version' section; refusing to tag." >&2
+              exit 1
+            fi
+
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git tag -a "$version" "$target" -m "agent-graph $version"
+            git push origin "refs/tags/$version"
+          done
