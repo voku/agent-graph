@@ -9,7 +9,16 @@ CI runs this on PHP 8.2 to 8.5 and additionally checks benchmark parity against 
 
 ## Releases
 
-Releases are marker-driven. After the release commit with the `## X.Y.Z` changelog section is on `main`, add `.release/X.Y.Z.json` with that commit's `target_sha`. Merging the marker to `main` runs [`.github/workflows/release-tag.yml`](../.github/workflows/release-tag.yml), which creates an immutable annotated tag only when the marker, `origin/main` ancestry, and changelog checks pass. Existing tags are never moved.
+Releases are marker-driven. After the release commit with the `## X.Y.Z` changelog section is on `main`, add `.release/X.Y.Z.json`:
+
+```json
+{
+  "version": "X.Y.Z",
+  "target_sha": "<40-character commit SHA of the release commit>"
+}
+```
+
+`version` must match the filename. `target_sha` must be that release commit, and it must match current `main` outside `.release/*.json`; if later commits land on `main` before the marker is merged, point the marker at the new tip. Merging the marker to `main` runs [`.github/workflows/release-tag.yml`](../.github/workflows/release-tag.yml), which creates an immutable annotated tag only when the marker, `origin/main` ancestry, and changelog checks pass. Existing tags are never moved.
 
 ## Performance measurements
 

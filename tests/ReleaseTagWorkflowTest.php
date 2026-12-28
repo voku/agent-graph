@@ -56,6 +56,34 @@ final class ReleaseTagWorkflowTest extends TestCase
         self::assertSame('tag', $this->git($this->root . '/origin.git', 'cat-file', '-t', '1.2.3'));
     }
 
+    public function testRefusesAChangelogHeadingThatOnlyMatchesTheVersionAsARegex(): void
+    {
+        $changelog = "# Changelog\n\n## 1x2x3\n\n- Release entry.\n";
+        $this->commitRelease('1.2.3', $changelog);
+
+        $result = $this->runReleaseScript();
+
+        self::assertNotSame(0, $result['exit'], $result['output']);
+        self::assertStringContainsString("CHANGELOG.md has no '## 1.2.3' section", $result['output']);
+        self::assertSame('', $this->git($this->root . '/origin.git', 'tag', '--list', '1.2.3'));
+    }
+
+    public function testTagsFromTheCurrentMainSnapshotWhenTheEventCheckoutIsOlder(): void
+    {
+        $changelog = "# Changelog\n\n## 1.2.3\n\n- Release entry.\n";
+        $target = $this->commitRelease('1.2.3', $changelog);
+        $eventCheckout = $this->git($this->root . '/work', 'rev-parse', 'HEAD');
+        $this->git($this->root . '/work', '-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '--quiet', '--allow-empty', '-m', 'empty follow-up');
+        $this->publishMain();
+        $this->git($this->root . '/work', 'checkout', '--quiet', '--detach', $eventCheckout);
+
+        $result = $this->runReleaseScript();
+
+        self::assertSame(0, $result['exit'], $result['output']);
+        self::assertSame($target, $this->git($this->root . '/origin.git', 'rev-list', '-n', '1', '1.2.3'));
+        self::assertSame('tag', $this->git($this->root . '/origin.git', 'cat-file', '-t', '1.2.3'));
+    }
+
     public function testRefusesATargetWithoutTheReleaseSection(): void
     {
         $changelog = "# Changelog\n\n## 1.2.2\n\n"
